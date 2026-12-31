@@ -4,7 +4,7 @@ namespace Blazicons.Demo.Models;
 
 public class KeywordsManager
 {
-    private SortedDictionary<string, string>? keywords;
+    private Dictionary<string, string>? keywords;
 
     public IDictionary<string, string> Keywords
     {
@@ -16,19 +16,6 @@ public class KeywordsManager
             }
 
             return keywords!;
-        }
-    }
-
-    public void Reload()
-    {
-        var values = JsonConvert.DeserializeObject<Dictionary<string, string>>(Properties.Resources.SearchMeta);
-        if (values is null)
-        {
-            keywords = [];
-        }
-        else
-        {
-            keywords = new SortedDictionary<string, string>(values);
         }
     }
 
@@ -48,5 +35,10 @@ public class KeywordsManager
 
         words.Add(value);
         Keywords[key] = string.Join(' ', words);
+    }
+
+    public void Reload()
+    {
+        keywords = JsonConvert.DeserializeObject<Dictionary<string, string>>(Properties.Resources.SearchMeta) ?? [];
     }
 }

@@ -179,6 +179,10 @@
                             <code class="text-nowrap">@ActiveIcon.Example</code>
                         </div>
 
+                        @if (downloadError is not null)
+                        {
+                            <div class="alert alert-danger py-2 mt-3 mb-0" role="alert">@downloadError</div>
+                        }
                     </div>
                     <div class="modal-footer bg-dark rounded-0 justify-content-between">
                         <div class="d-flex gap-2">
@@ -296,6 +300,10 @@
                                 </div>
                             </div>
                         </div>
+                        @if (downloadError is not null)
+                        {
+                            <div class="alert alert-danger py-2 mt-3 mb-0" role="alert">@downloadError</div>
+                        }
                     </div>
                     <div class="modal-footer bg-dark rounded-0">
                         <button type="submit" class="btn btn-primary">Download</button>

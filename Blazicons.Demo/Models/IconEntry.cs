@@ -1,15 +1,29 @@
-﻿using CodeCasing;
+﻿using System.Reflection;
+using CodeCasing;
 
 namespace Blazicons.Demo.Models;
 
 public class IconEntry
 {
+    private readonly PropertyInfo? iconProperty;
+
+    private SvgIcon? icon;
+
     private string keywords = string.Empty;
 
     private string? keywordsPending;
     private string name = string.Empty;
 
-    private string searchTerms = string.Empty;
+    private string? searchTerms;
+
+    public IconEntry()
+    {
+    }
+
+    public IconEntry(PropertyInfo iconProperty)
+    {
+        this.iconProperty = iconProperty;
+    }
 
     public string Assembly { get; set; } = string.Empty;
 
@@ -27,7 +41,10 @@ public class IconEntry
 
     public string Example => $"<Blazicon Svg=\"{Code}\" />";
 
-    public SvgIcon Icon { get; set; } = SvgIcon.FromContent(string.Empty);
+    /// <summary>
+    /// Gets the icon, which is not created until first needed as creating every icon up front is slow.
+    /// </summary>
+    public SvgIcon Icon => icon ??= (SvgIcon?)iconProperty?.GetValue(null) ?? SvgIcon.FromContent(string.Empty);
 
     public bool IsSelected { get; set; }
 
@@ -43,7 +60,7 @@ public class IconEntry
             if (keywords != value)
             {
                 keywords = value;
-                searchTerms = $"{Name} {keywords}";
+                searchTerms = null;
             }
         }
     }
@@ -89,12 +106,12 @@ public class IconEntry
             if (name != value)
             {
                 name = value;
-                searchTerms = $"{Name} {keywords}";
+                searchTerms = null;
             }
         }
     }
 
     public string NuGetAddress => $"https://www.nuget.org/packages/{Assembly}";
 
-    public string SearchTerms => searchTerms;
+    public string SearchTerms => searchTerms ??= $"{Name} {Keywords}";
 }
