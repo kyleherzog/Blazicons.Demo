@@ -25,6 +25,8 @@ public partial class Index : IDisposable
 
     private bool areaFiltersExpanded;
 
+    private string? downloadError;
+
     private bool hasDisposed;
 
     private string libraryFilter = string.Empty;
@@ -101,7 +103,7 @@ public partial class Index : IDisposable
 
     public IList<FontLibrarySelection> Filters { get; } = [];
 
-    public IList<IconEntry> Icons { get; } = [];
+    public IList<IconEntry> Icons => IconCatalog.Icons;
 
     public string? IconsFilteredCount => filteredIcons.Count.ToString("N0");
 
@@ -191,10 +193,16 @@ public partial class Index : IDisposable
     private IBlazorDownloadFileService FileDownloader { get; set; } = default!;
 
     [Inject]
+    private IconCatalog IconCatalog { get; set; } = default!;
+
+    [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
     [Inject]
     private KeywordsManager KeywordsManager { get; set; } = default!;
+
+    [Inject]
+    private ILogger<Index> Logger { get; set; } = default!;
 
     private string PreviewIconInsetStyle
     {
@@ -275,6 +283,7 @@ public partial class Index : IDisposable
 
     public void ShowAdvancedDownloadModal()
     {
+        downloadError = null;
         DownloadOptions = new ImageDownloadOptionsModel();
         IsShowingAdvancedDownloadModal = true;
     }
@@ -294,8 +303,8 @@ public partial class Index : IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await JSRuntime.InvokeVoidAsync("blaziconsDemo.initTooltips").ConfigureAwait(true);
-        await JSRuntime.InvokeVoidAsync("blaziconsDemo.initPopovers").ConfigureAwait(true);
+        await TryInvokeJsAsync("blaziconsDemo.initTooltips").ConfigureAwait(true);
+        await TryInvokeJsAsync("blaziconsDemo.initPopovers").ConfigureAwait(true);
         await base.OnAfterRenderAsync(firstRender).ConfigureAwait(true);
     }
 
@@ -304,24 +313,7 @@ public partial class Index : IDisposable
         var uri = new Uri(Navigation.Uri);
         IsAdminMode = uri.AbsolutePath.EndsWith("admin", StringComparison.OrdinalIgnoreCase);
 
-        AddLibraryIcons(typeof(BootstrapIcon));
-        AddLibraryIcons(typeof(DeviconLine));
-        AddLibraryIcons(typeof(DeviconOriginal));
-        AddLibraryIcons(typeof(DeviconPlain));
-        AddLibraryIcons(typeof(FlagIcon4x3));
-        AddLibraryIcons(typeof(FlagIcon1x1));
-        AddLibraryIcons(typeof(FluentUiIcon));
-        AddLibraryIcons(typeof(FluentUiFilledIcon));
-        AddLibraryIcons(typeof(FontAwesomeRegularIcon));
-        AddLibraryIcons(typeof(FontAwesomeSolidIcon));
-        AddLibraryIcons(typeof(GoogleMaterialFilledIcon));
-        AddLibraryIcons(typeof(GoogleMaterialOutlinedIcon));
-        AddLibraryIcons(typeof(GoogleMaterialRoundIcon));
-        AddLibraryIcons(typeof(GoogleMaterialSharpIcon));
-        AddLibraryIcons(typeof(GoogleMaterialTwoToneIcon));
-        AddLibraryIcons(typeof(Ionicon));
-        AddLibraryIcons(typeof(Lucide));
-        AddLibraryIcons(typeof(MdiIcon));
+        IconCatalog.ResetState();
 
         LoadFilteredIcons();
 
@@ -351,36 +343,6 @@ public partial class Index : IDisposable
     [GeneratedRegex(@"\s+(?:width|height)=(?:'[^']*'|""[^""]*"")", RegexOptions.IgnoreCase)]
     private static partial Regex SvgDimensionAttributeRegex();
 
-    private void AddLibraryIcons(Type type)
-    {
-        var properties = type.GetProperties();
-
-        properties = properties.OrderBy(x => x.Name).ToArray();
-
-        foreach (var property in properties)
-        {
-            var icon = (SvgIcon?)property.GetValue(null);
-            if (icon is not null)
-            {
-                var entry = new IconEntry
-                {
-                    Name = property.Name,
-                    Icon = icon,
-                    Library = type.Name,
-                    Assembly = type.Assembly?.GetName().Name ?? string.Empty,
-                };
-
-                var key = entry.Code;
-                if (KeywordsManager.Keywords.TryGetValue(key, out var value))
-                {
-                    entry.Keywords = value;
-                }
-
-                Icons.Add(entry);
-            }
-        }
-    }
-
     private void HandleAddKeywordsSubmit()
     {
         if (!string.IsNullOrEmpty(KeywordsToAdd.Keywords))
@@ -406,6 +368,15 @@ public partial class Index : IDisposable
         }
     }
 
+    private async Task DownloadPngAsync(params object?[] args)
+    {
+        downloadError = null;
+        if (!await TryInvokeJsAsync("blaziconsDemo.downloadSvgAsPng", args).ConfigureAwait(true))
+        {
+            downloadError = "The PNG could not be created. Please try again.";
+        }
+    }
+
     private async Task HandleAdvancedDownloadSubmit()
     {
         var foregroundColor = DownloadOptions.ForegroundColor;
@@ -414,8 +385,11 @@ public partial class Index : IDisposable
         var svgContent = NormalizeSvgMarkup(
             ActiveIcon.Icon.Markup.Replace("currentColor", foregroundColor, StringComparison.OrdinalIgnoreCase));
         var fileName = $"{ActiveIcon.Name}.png";
-        await JSRuntime.InvokeVoidAsync("blaziconsDemo.downloadSvgAsPng", svgContent, fileName, DownloadOptions.Size, backgroundColor, cornerRadius, DownloadOptions.Padding, DownloadOptions.Rotation, DownloadOptions.FlipHorizontal, DownloadOptions.FlipVertical).ConfigureAwait(true);
-        HideAdvancedDownloadModal();
+        await DownloadPngAsync(svgContent, fileName, DownloadOptions.Size, backgroundColor, cornerRadius, DownloadOptions.Padding, DownloadOptions.Rotation, DownloadOptions.FlipHorizontal, DownloadOptions.FlipVertical).ConfigureAwait(true);
+        if (downloadError is null)
+        {
+            HideAdvancedDownloadModal();
+        }
     }
 
     private async Task HandleDownloadPngClick()
@@ -423,7 +397,7 @@ public partial class Index : IDisposable
         var svgContent = NormalizeSvgMarkup(
             ActiveIcon.Icon.Markup.Replace("currentColor", "#000000", StringComparison.OrdinalIgnoreCase));
         var fileName = $"{ActiveIcon.Name}.png";
-        await JSRuntime.InvokeVoidAsync("blaziconsDemo.downloadSvgAsPng", svgContent, fileName, 256, string.Empty, 0, 0, 0, false, false).ConfigureAwait(true);
+        await DownloadPngAsync(svgContent, fileName, 256, string.Empty, 0, 0, 0, false, false).ConfigureAwait(true);
     }
 
     private async Task HandleDownloadSvgClick()
@@ -436,7 +410,8 @@ public partial class Index : IDisposable
 
     private async Task HandleExportClick()
     {
-        var serialized = JsonSerializer.Serialize(KeywordsManager.Keywords, defaultExportOptions);
+        var sorted = new SortedDictionary<string, string>(KeywordsManager.Keywords);
+        var serialized = JsonSerializer.Serialize(sorted, defaultExportOptions);
         await FileDownloader.DownloadFileFromText("SearchMeta.json", serialized, Encoding.Unicode, "text/json", true).ConfigureAwait(true);
     }
 
@@ -496,12 +471,27 @@ public partial class Index : IDisposable
 
     private void ShowModal()
     {
+        downloadError = null;
         IsShowingModal = true;
     }
 
     private void SubscribeToChanges()
     {
         queryChangedSubscription = Search.WhenPropertyChanged.Throttle(TimeSpan.FromMilliseconds(400)).Subscribe(x => ActiveQuery = Search.Query);
+    }
+
+    private async Task<bool> TryInvokeJsAsync(string identifier, params object?[] args)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync(identifier, args).ConfigureAwait(true);
+            return true;
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "JavaScript call to {Identifier} failed.", identifier);
+            return false;
+        }
     }
 
     private void UnsubsribeFromChanges()

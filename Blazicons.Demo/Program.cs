@@ -13,6 +13,7 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 
 builder.Services.AddGoogleAnalytics("GTM-W8DVLPZ");
 builder.Services.AddSingleton<KeywordsManager>();
+builder.Services.AddSingleton<IconCatalog>();
 
 builder.Services.AddBlazorDownloadFile(ServiceLifetime.Scoped);
 
